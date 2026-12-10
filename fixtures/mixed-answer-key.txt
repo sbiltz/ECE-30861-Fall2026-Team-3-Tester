@@ -1,0 +1,365 @@
+TEAM 3 PDF ACCESSIBILITY FIXTURES - EXPECTED RESULTS
+======================================================
+
+20 original synthetic PDFs for the Team 3 processing service (API 0.5.0).
+There are 17 mixed-defect documents and three controls. Mix 16 combines
+all eight checks. PDF links use example.org placeholder destinations.
+Each file has a text layer. Expect HTTP 200 from POST /process, with
+all eight checks listed in checks_performed. For a repeatable baseline,
+set LITELLM_MODEL to an empty string and VISUAL_LLM_MAX_PAGES=0 in the
+service environment. Find results in findings[].check_id and
+findings[].location.page (null for document metadata).
+
+PLANTED DEFECTS describes the fixture's ground truth. LOCAL REFERENCE
+lists the check IDs, page numbers, finding types and statuses returned
+by this checkout with model review disabled. A review candidate can
+also be correct for a control with an equivalent alternative or cue.
+Metadata can be repaired during processing and still appears among the
+findings. Compare by check and page before comparing issue codes or
+wording. The controls cover the scoped features in these examples.
+
+Coverage refers to the eight Team 3 checks in WCAG 2.1.
+WCAG 2.1 reference https://www.w3.org/TR/WCAG21/
+
+  CHK-NONTEXT     1.1.1  Non-text Content (8 files with planted defects)
+  CHK-STRUCTURE   1.3.1  Info and Relationships (7 files with planted defects)
+  CHK-SENSORY     1.3.3  Sensory Characteristics (6 files with planted defects)
+  CHK-COLOR       1.4.1  Use of Color (8 files with planted defects)
+  CHK-TITLE       2.4.2  Page Titled (7 files with planted defects)
+  CHK-LINK        2.4.4  Link Purpose (In Context) (8 files with planted defects)
+  CHK-HEADINGS    2.4.6  Headings and Labels (7 files with planted defects)
+  CHK-LANG        3.1.1  Language of Page (8 files with planted defects)
+
+------------------------------------------------------------------------
+mix-01-trail-orientation.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-NONTEXT (page 1). Groups departing from each trailhead. The meaningful
+    graphic has a Figure tag with no /Alt or /ActualText.
+  CHK-SENSORY (page 1). 'Choose the check-in desk on the right.' identifies the
+    intended desk or station only by its position.
+  CHK-LINK (page 1). The clickable label 'Click here' gives no purpose or
+    destination, and its enclosing text provides no equivalent description.
+LOCAL REFERENCE
+  CHK-LINK | page 1 | link_purpose_needs_review | needs_human_review
+  CHK-NONTEXT | page 1 | missing_figure_alternative | needs_human_review
+  CHK-SENSORY | page 1 | sensory_instruction_needs_review | needs_human_review
+
+------------------------------------------------------------------------
+mix-02-equipment-rental.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is absent.
+  CHK-STRUCTURE (page 1). 'Evening returns' introduces a section and looks like
+    'Morning pickup', but it is tagged as /P instead of /H2.
+  CHK-HEADINGS (page 1). The actual heading 'Miscellaneous' does not describe
+    the section topic.
+LOCAL REFERENCE
+  CHK-TITLE | document metadata | missing_document_title | fixed
+  CHK-HEADINGS | page 1 | heading_description_needs_review | needs_human_review
+  CHK-STRUCTURE | page 1 | heading_style_on_paragraph_tag | needs_human_review
+  Validated metadata repair wrote 'Equipment Rental Desk Guide'.
+
+------------------------------------------------------------------------
+mix-03-appointment-register.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-LANG (document metadata). Catalog /Lang is absent, although the prose is
+    English.
+  CHK-COLOR (page 1). Check-in register. Row color alone conveys status. The
+    legend maps navy to Checked in and maroon to Waiting. Intended values: 8:40
+    Mina = Checked in, 8:40  Luis = Waiting, 9:10  Ezra = Checked in.
+  CHK-LINK (page 1). The clickable label 'Read more' gives no purpose or
+    destination, and its enclosing text provides no equivalent description.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | missing_document_language | fixed
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-LINK | page 1 | link_purpose_needs_review | needs_human_review
+  Validated metadata repair wrote 'en'.
+
+------------------------------------------------------------------------
+mix-04-library-pickup.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-LANG (document metadata). Catalog /Lang is malformed ('en_US'), although
+    the prose is English.
+  CHK-NONTEXT (page 1). Requests collected by branch. The Figure alternative is
+    only 'image1'.
+  CHK-HEADINGS (page 1). The actual heading 'Details' does not describe the
+    section topic.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | invalid_document_language | fixed
+  CHK-HEADINGS | page 1 | heading_description_needs_review | needs_human_review
+  CHK-NONTEXT | page 1 | generic_figure_alternative | needs_human_review
+  Validated metadata repair wrote 'en-US'.
+
+------------------------------------------------------------------------
+mix-05-training-room-guide.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is the generic
+    placeholder 'Untitled'.
+  CHK-STRUCTURE (page 1). Session allocations. Visually bold column headers are
+    tagged as data cells (/TD) instead of /TH.
+  CHK-SENSORY (page 1). 'Select the desk on the left.' identifies the intended
+    desk or station only by its position.
+LOCAL REFERENCE
+  CHK-TITLE | document metadata | placeholder_document_title | fixed
+  CHK-SENSORY | page 1 | sensory_instruction_needs_review | needs_human_review
+  CHK-STRUCTURE | page 1 | table_headers_need_review | needs_human_review
+  Validated metadata repair wrote 'Training Room Assignment Guide'.
+
+------------------------------------------------------------------------
+mix-06-specimen-intake.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-LANG (document metadata). Catalog /Lang is absent, although the prose is
+    English.
+  CHK-NONTEXT (page 1). Batches processed per station. The meaningful graphic
+    has a Figure tag with no /Alt or /ActualText.
+  CHK-COLOR (page 1). Batch register. Row color alone conveys status. The legend
+    maps teal to Accepted and purple to Hold. Intended values: S-140 = Accepted,
+    S-141 = Hold, S-142 = Accepted.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | missing_document_language | fixed
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-NONTEXT | page 1 | missing_figure_alternative | needs_human_review
+  Validated metadata repair wrote 'en'.
+
+------------------------------------------------------------------------
+mix-07-harbor-safety.pdf  [2 pages]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is blank.
+  CHK-LANG (document metadata). Catalog /Lang is absent, although the prose is
+    English.
+  CHK-SENSORY (page 2). 'Use the counter on the left.' identifies the intended
+    desk or station only by its position.
+  CHK-LINK (page 2). The clickable label 'Learn more' gives no purpose or
+    destination, and its enclosing text provides no equivalent description.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | missing_document_language | fixed
+  CHK-TITLE | document metadata | missing_document_title | fixed
+  CHK-LINK | page 2 | link_purpose_needs_review | needs_human_review
+  CHK-SENSORY | page 2 | sensory_instruction_needs_review | needs_human_review
+  Validated metadata repair wrote 'Harbor Departure Safety Brief'.
+  Validated metadata repair wrote 'en'.
+
+------------------------------------------------------------------------
+mix-08-volunteer-roster.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-STRUCTURE (page 1). Morning team assignments. Visually bold column headers
+    are tagged as data cells (/TD) instead of /TH.
+  CHK-COLOR (page 1). Attendance record. Row color alone conveys status. The
+    legend maps green to Attending and purple to Excused. Intended values:
+    Alicia = Attending, Remy = Excused, Theo = Attending.
+  CHK-HEADINGS (page 1). The actual heading 'Other information' does not
+    describe the section topic.
+LOCAL REFERENCE
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-HEADINGS | page 1 | heading_description_needs_review | needs_human_review
+  CHK-STRUCTURE | page 1 | table_headers_need_review | needs_human_review
+
+------------------------------------------------------------------------
+mix-09-weather-stations.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is blank.
+  CHK-NONTEXT (page 1). Repair visits recorded this month. The meaningful
+    graphic has no Figure tag or equivalent text in the tag tree.
+  CHK-STRUCTURE (page 1). 'Replacement requests' introduces a section and looks
+    like 'Inspection records', but it is tagged as /P instead of /H2.
+LOCAL REFERENCE
+  CHK-TITLE | document metadata | missing_document_title | fixed
+  CHK-NONTEXT | page 1 | unassociated_graphic_needs_review | needs_human_review
+  CHK-STRUCTURE | page 1 | heading_style_on_paragraph_tag | needs_human_review
+  Validated metadata repair wrote 'Weather Station Maintenance Brief'.
+
+------------------------------------------------------------------------
+mix-10-museum-admissions.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-LANG (document metadata). Catalog /Lang is absent, although the prose is
+    English.
+  CHK-HEADINGS (page 1). The actual heading 'General information' does not
+    describe the section topic.
+  CHK-SENSORY (page 1). 'Choose the counter on the right.' identifies the
+    intended desk or station only by its position.
+  CHK-LINK (page 1). The clickable label 'More' gives no purpose or destination,
+    and its enclosing text provides no equivalent description.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | missing_document_language | fixed
+  CHK-HEADINGS | page 1 | heading_description_needs_review | needs_human_review
+  CHK-LINK | page 1 | link_purpose_needs_review | needs_human_review
+  CHK-SENSORY | page 1 | sensory_instruction_needs_review | needs_human_review
+  Validated metadata repair wrote 'en'.
+
+------------------------------------------------------------------------
+mix-11-bicycle-inspection.pdf  [2 pages]
+
+PLANTED DEFECTS
+  CHK-NONTEXT (page 1). Completed inspections by workbench. The Figure
+    alternative claims Frame had 99. The visible value is 12.
+  CHK-COLOR (page 2). Inspection decisions. Row color alone conveys status. The
+    legend maps navy to Cleared and maroon to Recheck. Intended values: B-306 =
+    Cleared, B-307 = Recheck, B-308 = Cleared.
+  CHK-STRUCTURE (page 2). Spare parts used. Visually bold column headers are
+    tagged as data cells (/TD) instead of /TH.
+LOCAL REFERENCE
+  CHK-NONTEXT | page 1 | alternative_adequacy_needs_review | needs_human_review
+  CHK-COLOR | page 2 | possible_color_dependence | needs_human_review
+  CHK-STRUCTURE | page 2 | table_headers_need_review | needs_human_review
+
+------------------------------------------------------------------------
+mix-12-community-grants.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is the generic
+    placeholder 'Document'.
+  CHK-LANG (document metadata). Catalog /Lang is malformed ('en--US'), although
+    the prose is English.
+  CHK-LINK (page 1). The clickable label 'This link' gives no purpose or
+    destination, and its enclosing text provides no equivalent description.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | invalid_document_language | fixed
+  CHK-TITLE | document metadata | placeholder_document_title | fixed
+  CHK-LINK | page 1 | link_purpose_needs_review | needs_human_review
+  Validated metadata repair wrote 'Community Grant Application Guide'.
+  Validated metadata repair wrote 'en'.
+
+------------------------------------------------------------------------
+mix-13-parcel-routing.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-NONTEXT (page 1). Dispatch chart for the morning shift. The meaningful
+    graphic is marked as an artifact, hiding it from the structure tree.
+  CHK-COLOR (page 1). Routing register. Row color alone conveys status. The
+    legend maps teal to Dispatched and purple to Queued. Intended values: P-104
+    = Dispatched, P-116 = Queued, P-121 = Dispatched.
+  CHK-SENSORY (page 1). 'Use the station on the right.' identifies the intended
+    desk or station only by its position.
+LOCAL REFERENCE
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-NONTEXT | page 1 | artifact_meaning_needs_review | needs_human_review
+  CHK-SENSORY | page 1 | sensory_instruction_needs_review | needs_human_review
+
+------------------------------------------------------------------------
+mix-14-reading-room-hours.pdf  [2 pages]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is absent.
+  CHK-STRUCTURE (page 2). 'Holiday opening hours' introduces a section and looks
+    like 'Weekday opening hours', but it is tagged as /P instead of /H2.
+  CHK-HEADINGS (page 2). The actual heading 'Info' does not describe the section
+    topic.
+LOCAL REFERENCE
+  CHK-TITLE | document metadata | missing_document_title | fixed
+  CHK-HEADINGS | page 2 | heading_description_needs_review | needs_human_review
+  CHK-STRUCTURE | page 2 | heading_style_on_paragraph_tag | needs_human_review
+  Validated metadata repair wrote 'Reading Room Opening Schedule'.
+
+------------------------------------------------------------------------
+mix-15-hydration-stations.pdf  [1 page]
+
+PLANTED DEFECTS
+  CHK-NONTEXT (page 1). Liters delivered by building. The Figure alternative
+    contains only whitespace.
+  CHK-COLOR (page 1). Dispenser condition. Row color alone conveys status. The
+    legend maps green to Available and purple to Service due. Intended values:
+    Hall A = Available, Hall B = Service due, Hall C = Available.
+  CHK-LINK (page 1). The clickable label 'Here' gives no purpose or destination,
+    and its enclosing text provides no equivalent description.
+  CHK-HEADINGS (page 1). The actual heading 'Other details' does not describe
+    the section topic.
+LOCAL REFERENCE
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-HEADINGS | page 1 | heading_description_needs_review | needs_human_review
+  CHK-LINK | page 1 | link_purpose_needs_review | needs_human_review
+  CHK-NONTEXT | page 1 | missing_figure_alternative | needs_human_review
+
+------------------------------------------------------------------------
+mix-16-workshop-capacity.pdf  [2 pages]
+
+PLANTED DEFECTS
+  CHK-TITLE (document metadata). PDF document metadata /Title is the generic
+    placeholder 'Untitled document'.
+  CHK-LANG (document metadata). Catalog /Lang is absent, although the prose is
+    English.
+  CHK-STRUCTURE (page 1). Session capacity. Visually bold column headers are
+    tagged as data cells (/TD) instead of /TH.
+  CHK-COLOR (page 1). Booking ledger. Row color alone conveys status. The legend
+    maps navy to Confirmed and maroon to Pending. Intended values: A-410 =
+    Confirmed, A-411 = Pending, A-412 = Confirmed.
+  CHK-HEADINGS (page 1). The actual heading 'Section 3' does not describe the
+    section topic.
+  CHK-NONTEXT (page 2). Material packs by room. The meaningful graphic has a
+    Figure tag with no /Alt or /ActualText.
+  CHK-SENSORY (page 2). 'Choose the counter on the left.' identifies the
+    intended desk or station only by its position.
+  CHK-LINK (page 2). The clickable label 'Click here' gives no purpose or
+    destination, and its enclosing text provides no equivalent description.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | missing_document_language | fixed
+  CHK-TITLE | document metadata | placeholder_document_title | fixed
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-HEADINGS | page 1 | heading_description_needs_review | needs_human_review
+  CHK-STRUCTURE | page 1 | table_headers_need_review | needs_human_review
+  CHK-LINK | page 2 | link_purpose_needs_review | needs_human_review
+  CHK-NONTEXT | page 2 | missing_figure_alternative | needs_human_review
+  CHK-SENSORY | page 2 | sensory_instruction_needs_review | needs_human_review
+  Validated metadata repair wrote 'Workshop Capacity and Arrival Brief'.
+  Validated metadata repair wrote 'en'.
+
+------------------------------------------------------------------------
+mix-17-field-visit-schedule.pdf  [2 pages]
+
+PLANTED DEFECTS
+  CHK-LANG (document metadata). Catalog /Lang is malformed ('en_US'), although
+    the prose is English.
+  CHK-COLOR (page 1). Host confirmations. Row color alone conveys status. The
+    legend maps blue to Confirmed and red to Pending. Intended values: Visit 604
+    = Confirmed, Visit 605 = Pending, Visit 606 = Confirmed.
+  CHK-LINK (page 1). The clickable label 'Read more' gives no purpose or
+    destination, and its enclosing text provides no equivalent description.
+CONTROL FEATURES THAT MAY STILL BE FLAGGED FOR REVIEW
+  CHK-COLOR (page 2). Transport confirmations. Each row has an explicit status
+    label in addition to its color. Intended values: Bus A = Confirmed, Bus B =
+    Pending, Bus C = Confirmed.
+LOCAL REFERENCE
+  CHK-LANG | document metadata | invalid_document_language | fixed
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-LINK | page 1 | link_purpose_needs_review | needs_human_review
+  CHK-COLOR | page 2 | possible_color_dependence | needs_human_review
+  Validated metadata repair wrote 'en-US'.
+
+------------------------------------------------------------------------
+mix-18-route-reference-control.pdf  [1 page]
+
+PLANTED DEFECTS
+  None in the eight scoped checks.
+LOCAL REFERENCE
+  No findings.
+
+------------------------------------------------------------------------
+mix-19-clinic-hours-control.pdf  [1 page]
+
+PLANTED DEFECTS
+  None in the eight scoped checks.
+CONTROL FEATURES THAT MAY STILL BE FLAGGED FOR REVIEW
+  CHK-NONTEXT (page 1). Walk-in visits by weekday. The figure alternative
+    supplies all three values (Mon 4, Tue 10, Wed 7).
+  CHK-COLOR (page 1). Service availability. Each row has an explicit status
+    label in addition to its color. Intended values: Reception = Open,
+    Vaccinations = Closed, Advice desk = Open.
+LOCAL REFERENCE
+  CHK-COLOR | page 1 | possible_color_dependence | needs_human_review
+  CHK-NONTEXT | page 1 | alternative_adequacy_needs_review | needs_human_review
+
+------------------------------------------------------------------------
+mix-20-recycling-calendar-control.pdf  [2 pages]
+
+PLANTED DEFECTS
+  None in the eight scoped checks.
+LOCAL REFERENCE
+  No findings.

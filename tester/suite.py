@@ -40,6 +40,8 @@ LLM_CHECKS = {'CHK-NONTEXT','CHK-LINK','CHK-COLOR','CHK-SENSORY','CHK-TITLE'}
 LLM_WRITE_CHECKS = {'CHK-NONTEXT','CHK-LINK','CHK-TITLE'}
 ISSUE_FIXTURE_CHECKS = {'CHK-NONTEXT', 'CHK-STRUCTURE', 'CHK-TITLE', 'CHK-LINK', 'CHK-LANG'}
 
+MIXED_CASES = json.loads((ROOT / 'fixtures' / 'mixed-cases.json').read_text(encoding='utf-8'))
+
 CASES = LEGACY_CASES + [
     ('T-07','Health and specification version'), ('T-08','Agreed check catalog'),
     ('T-09','Missing upload'), ('T-10','Corrupted PDF'), ('T-11','Exact size boundary'),
@@ -49,7 +51,7 @@ CASES = LEGACY_CASES + [
     ('T-18','Explicit JSON output'), ('T-19','Duplicate system session'),
     ('T-20','Unknown system report session'), ('T-21','Phase 5 repairs and revalidation'),
     *((test_id, filename) for test_id, (filename, _) in ISOLATED_CASES.items()),
-    OCR_CASE] + PHASE5_CASES
+    OCR_CASE] + PHASE5_CASES + [(test_id, case['filename']) for test_id, case in MIXED_CASES.items()]
 CASE_COMPONENTS = {
     'T-01': {'COMP-VALIDATION'}, 'T-02': {'COMP-REPORT'},
     'T-03': {'COMP-VALIDATION'}, 'T-04': {'COMP-VALIDATION'}, 'T-05': {'COMP-VALIDATION'},
@@ -58,7 +60,7 @@ CASE_COMPONENTS = {
     'T-12': {'COMP-DETECTION'}, 'T-13': {'COMP-DETECTION','COMP-CLASSIFICATION'},
     'T-14': {'COMP-DETECTION','COMP-CLASSIFICATION'}, 'T-15': {'COMP-REPORT'},
     'T-16': {'COMP-VALIDATION'}, 'T-17': {'COMP-VALIDATION'}, 'T-18': {'COMP-REPORT'},
-    **{test_id: {'COMP-DETECTION','COMP-CLASSIFICATION'} for test_id in ISOLATED_CASES},
+    **{test_id: {'COMP-DETECTION','COMP-CLASSIFICATION'} for test_id in (*ISOLATED_CASES, *MIXED_CASES)},
     OCR_CASE[0]: {'COMP-VALIDATION'},
     'T-21': {'COMP-REPAIR','COMP-REVALIDATION','COMP-REPORT'},
     'T-31': {'COMP-DETECTION','COMP-REPORT'}, 'T-32': {'COMP-VALIDATION'},
@@ -294,6 +296,10 @@ def _execute(test_id,target,sid):
         original=original[:position]+b' '*(limit-len(original))+original[position:]
         filename='exactly20MB.pdf'
         kwargs['upload']=(filename,original)
+    elif test_id in MIXED_CASES:
+        filename = MIXED_CASES[test_id]['filename']
+        original = _input(filename)
+        kwargs['upload'] = (filename, original)
     else:
         filename='phase4_human_review.pdf' if test_id=='T-14' else 'accessibilityIssues.pdf' if test_id in ('T-12','T-13','T-21') else 'NonPDF.docx' if test_id=='T-17' else 'goodAccessible.pdf'
         original=_input(filename)
@@ -325,11 +331,21 @@ def _execute(test_id,target,sid):
         validate_zip(body,headers,filename,original)
         return 'Shared output=zip archive, JSON manifest, original and PDF hashes verified.'
     result=_json_response(*response,200,'EvaluationResult')
-    if test_id in ('T-02','T-12') or test_id in ISOLATED_CASES:
+    if test_id in ('T-02','T-12') or test_id in (*ISOLATED_CASES, *MIXED_CASES):
         missing=set(CATALOG)-set(result['checks_performed'])
         require(not missing,f'Expected all eight Phase 5 checks performed; missing {sorted(missing)}.')
     validate_success(result,filename,original)
     finding_checks = {finding['check_id'] for finding in result['findings']}
+    if test_id in MIXED_CASES:
+        required = {tuple(item) for item in MIXED_CASES[test_id]['required']}
+        findings = result['findings']
+        reported = {(f['check_id'], f['location'].get('page')) for f in findings}
+        missing = required - reported
+        unexpected = {(f['check_id'], f['location'].get('page')) for f in findings
+                      if f['evaluation_result'] == 'fail'} - required
+        require(not missing, f'Missing expected check/page findings: {sorted(missing, key=str)}.')
+        require(not unexpected, f'Unexpected definite failures: {sorted(unexpected, key=str)}.')
+        return f'Matched {len(required)} expected check/page findings; additional review candidates allowed.'
     if test_id=='T-02':
         require(not finding_checks,f'Expected no findings; received {sorted(finding_checks)}.')
         return 'All eight checks completed with no findings.'

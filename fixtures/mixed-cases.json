@@ -1,0 +1,335 @@
+{
+  "T-36": {
+    "filename": "mix-01-trail-orientation.pdf",
+    "required": [
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-SENSORY",
+        1
+      ],
+      [
+        "CHK-LINK",
+        1
+      ]
+    ]
+  },
+  "T-37": {
+    "filename": "mix-02-equipment-rental.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-STRUCTURE",
+        1
+      ],
+      [
+        "CHK-HEADINGS",
+        1
+      ]
+    ]
+  },
+  "T-38": {
+    "filename": "mix-03-appointment-register.pdf",
+    "required": [
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ],
+      [
+        "CHK-LINK",
+        1
+      ]
+    ]
+  },
+  "T-39": {
+    "filename": "mix-04-library-pickup.pdf",
+    "required": [
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-HEADINGS",
+        1
+      ]
+    ]
+  },
+  "T-40": {
+    "filename": "mix-05-training-room-guide.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-STRUCTURE",
+        1
+      ],
+      [
+        "CHK-SENSORY",
+        1
+      ]
+    ]
+  },
+  "T-41": {
+    "filename": "mix-06-specimen-intake.pdf",
+    "required": [
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ]
+    ]
+  },
+  "T-42": {
+    "filename": "mix-07-harbor-safety.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-SENSORY",
+        2
+      ],
+      [
+        "CHK-LINK",
+        2
+      ]
+    ]
+  },
+  "T-43": {
+    "filename": "mix-08-volunteer-roster.pdf",
+    "required": [
+      [
+        "CHK-STRUCTURE",
+        1
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ],
+      [
+        "CHK-HEADINGS",
+        1
+      ]
+    ]
+  },
+  "T-44": {
+    "filename": "mix-09-weather-stations.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-STRUCTURE",
+        1
+      ]
+    ]
+  },
+  "T-45": {
+    "filename": "mix-10-museum-admissions.pdf",
+    "required": [
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-HEADINGS",
+        1
+      ],
+      [
+        "CHK-SENSORY",
+        1
+      ],
+      [
+        "CHK-LINK",
+        1
+      ]
+    ]
+  },
+  "T-46": {
+    "filename": "mix-11-bicycle-inspection.pdf",
+    "required": [
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-COLOR",
+        2
+      ],
+      [
+        "CHK-STRUCTURE",
+        2
+      ]
+    ]
+  },
+  "T-47": {
+    "filename": "mix-12-community-grants.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-LINK",
+        1
+      ]
+    ]
+  },
+  "T-48": {
+    "filename": "mix-13-parcel-routing.pdf",
+    "required": [
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ],
+      [
+        "CHK-SENSORY",
+        1
+      ]
+    ]
+  },
+  "T-49": {
+    "filename": "mix-14-reading-room-hours.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-STRUCTURE",
+        2
+      ],
+      [
+        "CHK-HEADINGS",
+        2
+      ]
+    ]
+  },
+  "T-50": {
+    "filename": "mix-15-hydration-stations.pdf",
+    "required": [
+      [
+        "CHK-NONTEXT",
+        1
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ],
+      [
+        "CHK-LINK",
+        1
+      ],
+      [
+        "CHK-HEADINGS",
+        1
+      ]
+    ]
+  },
+  "T-51": {
+    "filename": "mix-16-workshop-capacity.pdf",
+    "required": [
+      [
+        "CHK-TITLE",
+        null
+      ],
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-STRUCTURE",
+        1
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ],
+      [
+        "CHK-HEADINGS",
+        1
+      ],
+      [
+        "CHK-NONTEXT",
+        2
+      ],
+      [
+        "CHK-SENSORY",
+        2
+      ],
+      [
+        "CHK-LINK",
+        2
+      ]
+    ]
+  },
+  "T-52": {
+    "filename": "mix-17-field-visit-schedule.pdf",
+    "required": [
+      [
+        "CHK-LANG",
+        null
+      ],
+      [
+        "CHK-COLOR",
+        1
+      ],
+      [
+        "CHK-LINK",
+        1
+      ]
+    ]
+  },
+  "T-53": {
+    "filename": "mix-18-route-reference-control.pdf",
+    "required": []
+  },
+  "T-54": {
+    "filename": "mix-19-clinic-hours-control.pdf",
+    "required": []
+  },
+  "T-55": {
+    "filename": "mix-20-recycling-calendar-control.pdf",
+    "required": []
+  }
+}

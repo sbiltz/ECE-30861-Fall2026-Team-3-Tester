@@ -54,7 +54,7 @@ after restarting. Target URLs cannot contain credentials, queries or fragments.
 
 ## Phase 5 cases
 
-There are **35 executable contract cases**, with no deferred Phase 5 skip.
+There are **55 executable contract cases**, with no deferred Phase 5 skip.
 The original case IDs remain stable; T-21 and T-30 now have Phase 5 expectations.
 
 | ID | Expected behavior |
@@ -94,6 +94,9 @@ The original case IDs remain stable; T-21 and T-30 now have Phase 5 expectations
 | T-33 | Invisible OCR text counts as a text layer: accepted |
 | T-34 | Unknown optional /process session_id: accepted normally |
 | T-35 | Omitted optional /process session_id: accepted normally |
+| T-36 to T-55 | Mixed-defect PDFs and controls across all eight checks |
+
+The [mixed-fixture answer key](fixtures/mixed-answer-key.txt) lists defects by page. Cases require the planted check/page pairs and reject unexpected definite failures. Additional human-review candidates are allowed.
 
 T-22 through T-29 use the supplied isolated defect fixtures. They expect all
 eight checks and findings for the assigned criterion; multiple findings under
@@ -136,7 +139,7 @@ without definitions and no agreed mapping to the standalone AC list is available
 
 Setup has a 10-second budget. Project calls and report retrieval have a 60-second
 whole-call budget, including response-body receipt; the tester makes no retries.
-At timeout boundaries a full run can take roughly 35 minutes plus overhead. The
+At timeout boundaries a full run can take roughly 55 minutes plus overhead. The
 API stores reports so clients can retrieve results if their request times out.
 
 Running the contract suite against a real target can consume that target’s model
@@ -158,7 +161,7 @@ $tester = 'http://127.0.0.1:8002'
 $setupBody = @{target_url='http://127.0.0.1:8001'} | ConvertTo-Json
 $session = Invoke-RestMethod -Method Post -Uri "$tester/test/setup" -ContentType 'application/json' -Body $setupBody -TimeoutSec 15
 $runBody = @{session_id=$session.session_id} | ConvertTo-Json
-$report = Invoke-RestMethod -Method Post -Uri "$tester/test/run" -ContentType 'application/json' -Body $runBody -TimeoutSec 2400
+$report = Invoke-RestMethod -Method Post -Uri "$tester/test/run" -ContentType 'application/json' -Body $runBody -TimeoutSec 3600
 $report.results | Format-Table test_id,outcome,source,message -Wrap
 ~~~
 

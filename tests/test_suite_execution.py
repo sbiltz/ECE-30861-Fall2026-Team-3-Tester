@@ -28,7 +28,9 @@ def success(filename,original,human=False):
         checks = ['CHK-TITLE','CHK-LANG','CHK-NONTEXT','CHK-STRUCTURE','CHK-LINK']
     else:
         checks = [check for fixture,check in suite.ISOLATED_CASES.values() if fixture==filename]
-    for index,check in enumerate(checks,1):
+    checks_and_pages = next((case['required'] for case in suite.MIXED_CASES.values()
+                             if case['filename'] == filename), [(check, None) for check in checks])
+    for index,(check,page) in enumerate(checks_and_pages,1):
         definition=suite.CATALOG[check]
         human_review=definition['classification']=='human_review'
         result['findings'].append({'finding_id':f'F-{index}','check_id':check,'issue_type':'implementation_specific_wording',
@@ -36,7 +38,7 @@ def success(filename,original,human=False):
             'classification':definition['classification'],
             'status':'needs_human_review' if human_review else 'detected',
             'evaluation_result':'needs_review' if human_review else 'fail',
-            'location':{'page':None,'description':'Fixture defect'},'fix_description':'Address the fixture defect.'})
+            'location':{'page':page,'description':'Fixture defect'},'fix_description':'Address the fixture defect.'})
     if human or filename=='phase4_human_review.pdf':
         result['findings'].append({'finding_id':'F-H','check_id':'CHK-NONTEXT','issue_type':'generic_alt',
             'wcag_criterion':'1.1.1','wcag_level':'A','classification':'human_review','status':'needs_human_review',
@@ -113,7 +115,7 @@ class SuiteExecutionTests(unittest.TestCase):
     def test_full_compliant_phase5_target_passes(self):
         outcomes=[self.run_case(test_id) for test_id,_ in suite.CASES]
         self.assertEqual([r['test_id'] for r in outcomes if r['outcome']!='pass'],[],outcomes)
-        self.assertEqual(len(outcomes),35)
+        self.assertEqual(len(outcomes),55)
         self.assertEqual(suite.coverage(outcomes)['component']['covered'],8)
         self.assertIsNone(suite.coverage(outcomes)['system']['covered'])
 
@@ -224,7 +226,7 @@ class SuiteExecutionTests(unittest.TestCase):
         with patch.object(suite,'request',side_effect=target),patch.object(app,'read_code',return_value={'covered':None,'total':None,'basis':'Unavailable'}):
             report=app.run(app.Run(session_id=sid))
         self.assertEqual(len(report['results']),len(suite.CASES))
-        self.assertEqual(sum(r['outcome']=='pass' for r in report['results']),35)
+        self.assertEqual(sum(r['outcome']=='pass' for r in report['results']),55)
         self.assertEqual(app.report(sid),report)
         self.assertEqual(app.run(app.Run(session_id=sid)).status_code,409)
 

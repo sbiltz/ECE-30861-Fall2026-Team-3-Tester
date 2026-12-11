@@ -37,4 +37,4 @@ jobs:
           docker build -t $IMAGE . && docker push $IMAGE
           # --max-instances 1: test sessions live in memory, so one container only
           gcloud run deploy $SERVICE --image $IMAGE --region us-central1 \
-            --max-instances 1 --update-labels commit=${GITHUB_SHA::7} --quiet
+            --timeout=3600 --max-instances 1 --update-labels commit=${GITHUB_SHA::7} --quiet

@@ -4,17 +4,40 @@ import copy
 import hashlib
 import json
 import os
+from contextvars import ContextVar
 from io import BytesIO
+from time import monotonic
 from pathlib import Path, PurePosixPath
 from urllib.error import URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 from zipfile import ZipFile, BadZipFile
 from http.client import HTTPException
 
 from jsonschema import Draft7Validator, FormatChecker
 from ruamel.yaml import YAML
-from tester.transport import request
+from tester.transport import request as send_request
+from tester.evidence import response_headers, summarize
+
+case_calls = ContextVar('case_calls', default=None)
+case_actual = ContextVar('case_actual', default=None)
+
+
+def request(method, url, **kwargs):
+    calls = case_calls.get()
+    if calls is None:
+        return send_request(method, url, **kwargs)
+    started = monotonic()
+    status = None
+    headers = {}
+    try:
+        response = send_request(method, url, **kwargs)
+        status, headers, _ = response
+        return response
+    finally:
+        calls.append(dict(method=method, path=urlsplit(url).path, http_status=status,
+                          elapsed_ms=round((monotonic() - started) * 1000),
+                          response_headers=response_headers(headers)))
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_DIR = ROOT / "contract"
@@ -51,7 +74,7 @@ CASES = LEGACY_CASES + [
     ('T-18','Explicit JSON output'), ('T-19','Duplicate system session'),
     ('T-20','Unknown system report session'), ('T-21','Phase 5 repairs and revalidation'),
     *((test_id, filename) for test_id, (filename, _) in ISOLATED_CASES.items()),
-    OCR_CASE] + PHASE5_CASES + [(test_id, case['filename']) for test_id, case in MIXED_CASES.items()]
+    OCR_CASE] + PHASE5_CASES + [(test_id, case['filename']) for test_id, case in MIXED_CASES.items()] + [('T-56', 'Unreadable PDF without pages')]
 CASE_COMPONENTS = {
     'T-01': {'COMP-VALIDATION'}, 'T-02': {'COMP-REPORT'},
     'T-03': {'COMP-VALIDATION'}, 'T-04': {'COMP-VALIDATION'}, 'T-05': {'COMP-VALIDATION'},
@@ -64,7 +87,105 @@ CASE_COMPONENTS = {
     OCR_CASE[0]: {'COMP-VALIDATION'},
     'T-21': {'COMP-REPAIR','COMP-REVALIDATION','COMP-REPORT'},
     'T-31': {'COMP-DETECTION','COMP-REPORT'}, 'T-32': {'COMP-VALIDATION'},
-    'T-33': {'COMP-REPORT'}, 'T-34': {'COMP-REPORT'}, 'T-35': {'COMP-REPORT'}}
+    'T-33': {'COMP-REPORT'}, 'T-34': {'COMP-REPORT'}, 'T-35': {'COMP-REPORT'},
+    'T-56': {'COMP-VALIDATION'}}
+
+
+ERROR_EXPECTATIONS = {
+    'T-01': (413, ('FILE_TOO_LARGE',)), 'T-03': (415, ('INVALID_FILE_TYPE',)),
+    'T-04': (422, ('PASSWORD_PROTECTED_PDF',)), 'T-05': (422, ('ENCRYPTED_PDF',)),
+    'T-09': (400, ('MISSING_FILE',)), 'T-10': (422, ('CORRUPTED_PDF', 'UNREADABLE_PDF')),
+    'T-16': (400, ('INVALID_REQUEST',)), 'T-17': (415, ('INVALID_FILE_TYPE',)),
+    'T-30': (422, ('NO_TEXT_LAYER',)), 'T-32': (422, ('NO_TEXT_LAYER',)),
+    'T-56': (422, ('UNREADABLE_PDF', 'CORRUPTED_PDF')),
+}
+CASE_ASSERTIONS = {
+    'T-02': 'All checks run, no definite failures, and no compliance certification.',
+    'T-08': 'Exactly the eight agreed catalog entries and classifications.',
+    'T-11': 'Accept a valid PDF at exactly 20,971,520 bytes.',
+    'T-13': 'The title and language findings have evaluation_result=fail.',
+    'T-14': 'The non-text finding remains unresolved and listed for human review.',
+    'T-15': 'The ZIP contains the unchanged original, processed PDF, report PDF and result.json.',
+    'T-18': 'Explicit JSON output returns a valid evaluation.',
+    'T-19': 'Reject duplicate setup with source=system.',
+    'T-20': 'Return unknown session for an unregistered identifier.',
+    'T-21': 'Both metadata repairs pass revalidation and the edited PDF has a descriptive title, DisplayDocTitle enabled, and a well-formed language.',
+    'T-31': 'Disclose scanned page 2 and omit its text-based findings.',
+    'T-33': 'Accept invisible OCR text as a text layer.',
+    'T-34': 'Accept a process request with an unknown optional session ID.',
+    'T-35': 'Accept a process request without a session ID.',
+    'T-56': 'Reject a structurally present PDF with no readable pages.',
+}
+
+
+def case_expectation(test_id):
+    expected = {'http_status': 200, 'content_type': 'application/json'}
+    if test_id in ERROR_EXPECTATIONS:
+        status, codes = ERROR_EXPECTATIONS[test_id]
+        expected.update(http_status=status, error_codes=list(codes))
+    elif test_id == 'T-07':
+        expected.update(status='ok', spec_version=VERSION)
+    elif test_id == 'T-08':
+        expected['catalog'] = [{key: item[key] for key in ('check_id', 'wcag_criterion', 'classification')}
+                               for item in CATALOG.values()]
+    elif test_id in ('T-19', 'T-20'):
+        expected['http_status'] = 409 if test_id == 'T-19' else 404
+    else:
+        expected.update(status='completed', ai_required=False)
+        if test_id == 'T-15':
+            expected['content_type'] = 'application/zip'
+        if test_id in ('T-02', 'T-12') or test_id in ISOLATED_CASES or test_id in MIXED_CASES:
+            expected['checks_performed'] = list(CATALOG)
+        if test_id in ISOLATED_CASES:
+            expected['findings'] = [{'check_id': ISOLATED_CASES[test_id][1]}]
+            expected['additional_findings_allowed'] = True
+        elif test_id in MIXED_CASES:
+            expected['findings'] = [{'check_id': check, 'page': page}
+                                    for check, page in MIXED_CASES[test_id]['required']]
+            expected['unexpected_definite_failures_allowed'] = False
+        elif test_id in ('T-06', 'T-13', 'T-14', 'T-21'):
+            checks = (ISSUE_FIXTURE_CHECKS if test_id == 'T-06' else {'CHK-NONTEXT'} if test_id == 'T-14'
+                      else {'CHK-TITLE', 'CHK-LANG'})
+            expected['findings'] = [{'check_id': check} for check in sorted(checks)]
+    for finding in expected.get('findings', []):
+        definition = CATALOG[finding['check_id']]
+        finding.update(classification=definition['classification'], wcag_criterion=definition['wcag_criterion'])
+        if definition['classification'] == 'auto_fixable' and (test_id in ISOLATED_CASES or test_id == 'T-13'):
+            finding['evaluation_result'] = 'fail'
+        if definition['classification'] == 'human_review':
+            finding['status'] = 'needs_human_review'
+        if test_id == 'T-21':
+            finding['status'] = 'fixed'
+    criteria = [criterion for criterion, cases in AC_CASES.items() if test_id in cases]
+    if criteria:
+        expected['acceptance_criteria'] = criteria
+    if test_id in CASE_ASSERTIONS:
+        expected['assertion'] = CASE_ASSERTIONS[test_id]
+    return expected
+
+
+# Grouped scenarios require all the named cases to be evaluable before counting the criterion.
+AC_CASES = {
+    'AC-01': ('T-02',),
+    'AC-02': ('T-03', 'T-04', 'T-05', 'T-10', 'T-56'),
+    'AC-03': ('T-12', *ISOLATED_CASES),
+    'AC-04': ('T-06', 'T-14'),
+    'AC-05': ('T-15', 'T-21'),
+    'AC-06': ('T-21',),
+    'AC-07': ('T-14',),
+    'AC-08': ('T-02', 'T-15', 'T-21'),
+    'AC-09': ('T-02',),
+    'AC-10': ('T-01', 'T-02', 'T-03', 'T-04', 'T-05', 'T-06', 'T-11', *ISOLATED_CASES, 'T-30'),
+}
+
+
+def record_response(status, headers):
+    actual = case_actual.get()
+    if actual is not None:
+        observed_headers = response_headers(headers)
+        actual.update(http_status=status, content_type=observed_headers.pop('content-type', None))
+        actual.update(observed_headers)
+    return actual
 
 
 def require(condition, message):
@@ -87,7 +208,15 @@ SCHEMAS = json_schema(SPEC['components'])
 def validate(schema_name, value):
     schema = {'$ref':'#/components/schemas/'+schema_name,'components':SCHEMAS}
     problems = sorted(Draft7Validator(schema,format_checker=FormatChecker()).iter_errors(value),key=lambda e:str(e.path))
-    require(not problems,'Shared schema mismatch: '+'; '.join(f'{list(e.path)}: {e.message}' for e in problems[:3]))
+    details = []
+    for problem in problems[:3]:
+        rule = problem.validator
+        if rule == 'required' and isinstance(problem.instance, dict):
+            missing = [key for key in problem.validator_value if key not in problem.instance]
+            rule = 'missing required fields: ' + ', '.join(missing)
+        field = '.'.join(map(str, problem.path)) or 'response'
+        details.append(f'{field}: {rule}')
+    require(not problems, 'Shared schema mismatch: ' + '; '.join(details))
 
 
 def validate_success(result, filename, original, *, embedded=True):
@@ -170,6 +299,18 @@ def validate_success(result, filename, original, *, embedded=True):
         validate_llm_report(result,base64.b64decode(result['report_pdf']['content_base64'],validate=True))
 
 
+def validate_report_disclaimer(result):
+    from pypdf import PdfReader
+    from re import search
+    pdf = PdfReader(BytesIO(base64.b64decode(result['report_pdf']['content_base64'], validate=True)))
+    text = ' '.join(' '.join(page.extract_text() or '' for page in pdf.pages).lower().split())
+    claims_compliance = bool(search(r'\b(?:is|are|was|were|certified as)\s+(?:fully\s+)?ada(?: title ii)?[ -]compliant\b', text))
+    actual = case_actual.get()
+    if actual is not None:
+        actual['report_compliance_claim_detected'] = claims_compliance
+    require(not claims_compliance, 'The report PDF claims ADA compliance.')
+
+
 def validate_llm_report(result, report_bytes):
     used = any(f.get('suggestion_source')=='llm' for f in result['findings']+result['new_issues_after_repair']) or any(r.get('method')=='llm' for r in result['repairs'])
     if not used:
@@ -204,6 +345,10 @@ def validate_zip(body,headers,filename,original):
         require('result.json' in names and 'original.pdf' in names,'ZIP must contain result.json and original.pdf.')
         require(archive.read('original.pdf')==original,'ZIP original differs from submitted PDF.')
         result = json.loads(archive.read('result.json'))
+        actual = case_actual.get()
+        if actual is not None:
+            actual.update(summarize(result))
+            actual['zip_member_count'] = len(names)
         validate_success(result,filename,original,embedded=False)
         expected = {'original.pdf','result.json'}
         for key in ('output_pdf','report_pdf'):
@@ -222,11 +367,24 @@ def header(headers,name):
 
 
 def _json_response(status,headers,body,expected,schema):
-    require(status==expected,f'Expected HTTP {expected}; received {status}.')
-    require(header(headers,'content-type').split(';')[0].strip().lower()=='application/json',
-            f"Expected application/json; received {header(headers,'content-type')}.")
-    result=json.loads(body)
-    validate(schema,result)
+    actual = record_response(status, headers)
+    json_type = header(headers, 'content-type').split(';', 1)[0].strip().lower() == 'application/json'
+    result = None
+    if json_type:
+        try:
+            result = json.loads(body)
+        except (ValueError, TypeError):
+            if actual is not None:
+                actual['response_shape'] = 'invalid JSON'
+        else:
+            if actual is not None:
+                actual.update(summarize(result))
+    if status >= 500 and expected < 500:
+        raise TargetUnavailable(f'HTTP {status}: target reported a service failure.')
+    require(status == expected, f'Expected HTTP {expected}; received {status}.')
+    require(json_type, 'Expected an application/json response.')
+    require(isinstance(result, dict), 'Expected a valid JSON object.')
+    validate(schema, result)
     return result
 
 
@@ -263,31 +421,30 @@ def _execute(test_id,target,sid):
         _json_response(*request('GET',target+'/test/report?'+urlencode({'session_id':str(uuid4())})),404,'TestError')
         return 'Unknown system report session correctly rejected.'
     kwargs={'session_id':sid,'accept':'application/json'}
-    error_code=None
     if test_id in dict(LEGACY_CASES):
         filename=dict(LEGACY_CASES)[test_id]
         original=_input(filename)
-        error_code={'T-01':'FILE_TOO_LARGE','T-03':'INVALID_FILE_TYPE','T-04':'PASSWORD_PROTECTED_PDF','T-05':'ENCRYPTED_PDF'}.get(test_id)
         kwargs['upload']=(filename,original)
     elif test_id in ISOLATED_CASES or test_id==OCR_CASE[0]:
         filename=dict(CASES)[test_id]
         original=_input(filename)
         kwargs['upload']=(filename,original)
-        if test_id==OCR_CASE[0]: error_code='NO_TEXT_LAYER'
     elif test_id in ('T-31','T-32','T-33'):
         from tester.text_layer_fixtures import make_fixture
         kind={'T-31':'mixed','T-32':'blank','T-33':'ocr-text'}[test_id]
         filename='phase5-'+kind+'.pdf'
         original=make_fixture(kind,ROOT)
         kwargs['upload']=(filename,original)
-        if test_id=='T-32': error_code='NO_TEXT_LAYER'
     elif test_id=='T-09':
         kwargs['form_fields']={}
-        error_code='MISSING_FILE'
     elif test_id=='T-10':
         filename,original='corrupted.pdf',b'%PDF-1.7\nintentionally truncated\n'
         kwargs['upload']=(filename,original)
-        error_code=('CORRUPTED_PDF','UNREADABLE_PDF')
+    elif test_id == 'T-56':
+        from pypdf import PdfWriter
+        empty = BytesIO()
+        PdfWriter().write(empty)
+        kwargs['upload'] = ('unreadable.pdf', empty.getvalue())
     elif test_id=='T-11':
         original=_input('goodAccessible.pdf')
         limit=SPEC['x-limits']['max_file_size_bytes']
@@ -308,24 +465,25 @@ def _execute(test_id,target,sid):
             kwargs.update(form_fields={'output':'zip'},accept='application/zip')
         if test_id=='T-16':
             kwargs['form_fields']={'output':'invalid'}
-            error_code='INVALID_REQUEST'
-        if test_id=='T-17': error_code='INVALID_FILE_TYPE'
         if test_id=='T-18': kwargs['form_fields']={'output':'json'}
         if test_id=='T-34': kwargs['session_id']=str(uuid4())
         if test_id=='T-35': kwargs.pop('session_id',None)
     response=request('POST',target+'/process',**kwargs)
     status,headers,body=response
     if status>=500:
-        result=_json_response(*response,status,'Error')
-        raise TargetUnavailable(f"HTTP {status}: {result['error_code']}: {result['message']}")
-    if error_code:
-        errors=error_code if isinstance(error_code,tuple) else (error_code,)
-        expected={'FILE_TOO_LARGE':413,'INVALID_FILE_TYPE':415,'PASSWORD_PROTECTED_PDF':422,'ENCRYPTED_PDF':422,'CORRUPTED_PDF':422,'UNREADABLE_PDF':422,'NO_TEXT_LAYER':422,'MISSING_FILE':400,'INVALID_REQUEST':400}[errors[0]]
+        try:
+            result = _json_response(*response, status, 'Error')
+        except (AssertionError, ValueError, TypeError):
+            raise TargetUnavailable(f'HTTP {status}: target returned an invalid project error response.') from None
+        raise TargetUnavailable(f"HTTP {status}: {result['error_code']}.")
+    if test_id in ERROR_EXPECTATIONS:
+        expected, errors = ERROR_EXPECTATIONS[test_id]
         result=_json_response(*response,expected,'Error')
         require(result['error_code'] in errors,f"Expected error {errors}; received {result['error_code']}.")
         require(result['message'].strip(),'Error explanation is blank.')
         return f'HTTP {expected}, {result["error_code"]}, shared error schema verified.'
     if test_id=='T-15':
+        record_response(status, headers)
         require(status==200,f'Expected ZIP HTTP 200; received {status}.')
         require(header(headers,'content-type').split(';')[0].strip().lower()=='application/zip','output=zip must return application/zip.')
         validate_zip(body,headers,filename,original)
@@ -347,20 +505,23 @@ def _execute(test_id,target,sid):
         require(not unexpected, f'Unexpected definite failures: {sorted(unexpected, key=str)}.')
         return f'Matched {len(required)} expected check/page findings; additional review candidates allowed.'
     if test_id=='T-02':
-        require(not finding_checks,f'Expected no findings; received {sorted(finding_checks)}.')
-        return 'All eight checks completed with no findings.'
+        validate_report_disclaimer(result)
+        failures = {f['check_id'] for f in result['findings'] if f['evaluation_result'] == 'fail'}
+        require(not failures, f'Expected no definite failures; received {sorted(failures)}.')
+        return f'All eight checks completed with no definite failures; {len(result["findings"])} review candidates.'
     if test_id=='T-06':
         missing=ISSUE_FIXTURE_CHECKS-finding_checks
         require(not missing,f'Missing expected findings for {sorted(missing)}.')
         return 'Expected findings from all five applicable shared checks verified.'
     if test_id in ISOLATED_CASES:
         _, expected_check=ISOLATED_CASES[test_id]
-        require(finding_checks=={expected_check},
-                f'Expected findings only for {expected_check}; received {sorted(finding_checks)}.')
-        if CATALOG[expected_check]['classification']=='auto_fixable':
-            require(any(finding['evaluation_result']=='fail' for finding in result['findings']),
+        matches = [finding for finding in result['findings'] if finding['check_id'] == expected_check]
+        require(bool(matches), f'Missing expected finding for {expected_check}; received {sorted(finding_checks)}.')
+        if CATALOG[expected_check]['classification'] == 'auto_fixable':
+            require(any(finding['evaluation_result'] == 'fail' for finding in matches),
                     f'Expected a failure for {expected_check}.')
-        return f'All eight checks completed; findings isolated to {expected_check}.'
+        additional = sorted(finding_checks - {expected_check})
+        return f'Expected {expected_check} verified. Additional findings: {", ".join(additional) or "none"}.'
     if test_id=='T-21':
         from pypdf import PdfReader
         output=PdfReader(BytesIO(base64.b64decode(result['output_pdf']['content_base64'],validate=True)))
@@ -369,6 +530,13 @@ def _execute(test_id,target,sid):
             require(bool(matches) and all(f['status']=='fixed' for f in matches),f'Phase 5 must repair and revalidate the known {check} defect.')
             require(all(any(r['finding_id']==f['finding_id'] and r['validation_result']=='passed' for r in result['repairs']) for f in matches),f'{check} lacks a passed repair record.')
         require(bool(output.metadata and output.metadata.title and output.metadata.title.strip()),'Repaired output PDF still lacks a document title.')
+        preferences = output.root_object.get('/ViewerPreferences')
+        display_title = preferences.get_object().get('/DisplayDocTitle') if preferences is not None else None
+        flag_enabled = getattr(display_title, 'value', display_title) is True
+        actual = case_actual.get()
+        if actual is not None:
+            actual['display_doc_title'] = flag_enabled
+        require(flag_enabled, 'Repaired output PDF must enable ViewerPreferences/DisplayDocTitle.')
         from re import fullmatch
         language=output.trailer['/Root'].get('/Lang')
         require(isinstance(language,str) and bool(fullmatch(r'[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*',language)) and language.split('-')[0].lower()=='en','Repaired output PDF must declare English for this English-language fixture.')
@@ -405,15 +573,35 @@ def run_case(test_id,filename,target,session_id):
             return dict(test_id=test_id,outcome='skip',message='Legacy ZIP-baseline mode only runs the six preliminary cases.')
         return run_zip_case(test_id,filename,target,session_id)
     if mode!='contract': raise ValueError('TESTER_MODE must be contract or zip-baseline')
+    actual = {}
+    token = case_actual.set(actual)
+    result = dict(test_id=test_id, expected=case_expectation(test_id))
     try:
-        message=_execute(test_id,target,session_id)
-    except (URLError,OSError,TimeoutError,HTTPException) as exc:
-        return dict(test_id=test_id,outcome='error',source='communication',message=f'{filename}: no evaluable response: {exc}')
+        message = _execute(test_id, target, session_id)
+    except (URLError, OSError, TimeoutError, HTTPException) as exc:
+        result.update(outcome='error', source='communication', message=f'{filename}: no evaluable response: {exc}')
     except TargetUnavailable as exc:
-        return dict(test_id=test_id,outcome='error',source='system',message=f'{filename}: {exc}')
-    except (AssertionError,ValueError,KeyError,TypeError,BadZipFile) as exc:
-        return dict(test_id=test_id,outcome='fail',message=f'{filename}: {exc}')
-    return dict(test_id=test_id,outcome='pass',message=f'{filename}: {message}')
+        result.update(outcome='error', source='system', message=f'{filename}: {exc}')
+    except (AssertionError, ValueError, KeyError, TypeError, BadZipFile) as exc:
+        result.update(outcome='fail', message=f'{filename}: {exc}')
+    else:
+        result.update(outcome='pass', message=f'{filename}: {message}')
+    finally:
+        case_actual.reset(token)
+    expected_findings = result['expected'].get('findings')
+    if expected_findings is not None and 'findings' in actual:
+        received = actual['findings']
+
+        def matches_location(expected, finding):
+            return (expected['check_id'] == finding.get('check_id')
+                    and ('page' not in expected or ('page' in finding and expected['page'] == finding['page'])))
+
+        actual['missing_findings'] = [item for item in expected_findings
+                                      if not any(matches_location(item, f) for f in received)]
+        actual['additional_findings'] = [f for f in received
+                                         if not any(matches_location(item, f) for item in expected_findings)]
+    result['actual'] = actual or None
+    return result
 
 
 def coverage(results):
@@ -422,10 +610,21 @@ def coverage(results):
         if result['outcome'] in ('pass','fail') or result.get('source')=='system':
             exercised.update(CASE_COMPONENTS.get(result['test_id'],set()))
     components=SPEC['x-pod-testing']['components']['list']
-    return {'component':{'covered':len(exercised),'total':len(components),
-        'basis':f'Pod v{VERSION} request-based component exercise rules. Exercised: '+(', '.join(sorted(exercised)) or 'none')+'. Exercise is not correctness. Repair/revalidation are exercised by T-21 when it has an evaluable response.'},
-        'system':{'covered':None,'total':None,
-        'basis':'Shared contract lists AC-01 through AC-10 without definitions; the supplied standalone AC list uses AC-02 through AC-13. No agreed mapping is available, so no system-model coverage is claimed.'}}
+    evaluated = {r['test_id'] for r in results if r['outcome'] in ('pass', 'fail')}
+    criteria = SPEC['x-pod-testing']['system_coverage']['acceptance_criteria']
+    missing = {criterion: [case for case in AC_CASES[criterion] if case not in evaluated]
+               for criterion in criteria}
+    covered = [criterion for criterion, cases in missing.items() if not cases]
+    return {'component': {'covered': len(exercised), 'total': len(components),
+            'basis': f'Pod v{VERSION} request-based rules. Exercise is not correctness. '
+                     'Repair/revalidation are exercised by T-21 when it has an evaluable response.',
+            'exercised': sorted(exercised)},
+            'system': {'covered': len(covered), 'total': len(criteria),
+                       'basis': 'Pod acceptance criteria (AC-01–AC-10). Each mapped case must have an '
+                                'evaluable outcome; fails count as evaluated. Human-judgment steps still '
+                                'need manual review. See docs/phase6.md for the case mapping.',
+                       'exercised': covered,
+                       'not_exercised': {criterion: cases for criterion, cases in missing.items() if cases}}}
 
 
 def compare(actual, expected, filename, original):

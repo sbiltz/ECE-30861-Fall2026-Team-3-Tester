@@ -3,6 +3,8 @@ from copy import deepcopy
 from pathlib import Path
 import json
 import logging
+import os
+from time import monotonic
 from threading import Lock
 from urllib.parse import urlsplit, urlencode
 from urllib.error import URLError
@@ -17,9 +19,9 @@ from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, StrictStr, field_validator
 from starlette.exceptions import HTTPException
 from tester.transport import request
-from tester.suite import CASES, run_case, coverage, validate
+from tester.suite import CASES, run_case, coverage, validate, case_calls, case_expectation
 
-app = FastAPI(title='Team 3 PDF accessibility tester', version='3.0.0', docs_url='/docs', redoc_url=None, openapi_url='/openapi.json', description='Run the Team 3 Phase 5 contract and detection suite against the shared pod API v0.5.0. Prepare a session, run it once, and retrieve its stored report. The browser dashboard is at /; this API explorer is at /docs and /tester.')
+app = FastAPI(title='Team 3 PDF accessibility tester', version='3.0.0', docs_url='/docs', redoc_url=None, openapi_url='/openapi.json', description='Run the Team 3 Phase 6 contract and detection suite against the shared pod API v0.5.0. Prepare a session, run it once, and retrieve its stored report. The browser dashboard is at /; this API explorer is at /docs and /tester.')
 sessions = {}
 lock = Lock()
 
@@ -94,11 +96,17 @@ def setup(body: Setup):
     return {'session_id': sid}
 
 
+def own_system(target):
+    configured = os.getenv('TEAM3_SYSTEM_URLS', 'http://127.0.0.1:8001,http://localhost:8001,https://team3-system-756038174349.us-central1.run.app')
+    return target in {url.strip().rstrip('/') for url in configured.split(',') if url.strip()}
+
+
 def read_code(target, sid):
     try:
         status, _, raw = request('GET', target+'/test/report?'+urlencode({'session_id':sid}))
         result = json.loads(raw)
-        if status != 200 or result['session_id'] != sid: raise ValueError('Unexpected system report status or session')
+        if status != 200: raise ValueError(f'Target /test/report returned HTTP {status}')
+        if result['session_id'] != sid: raise ValueError('Unexpected system report session')
         validate('SystemReport', result)
         code = result['coverage']['code']
         a,b = code['covered'], code['total']
@@ -109,7 +117,7 @@ def read_code(target, sid):
         return {'covered':None, 'total':None, 'basis':f'Target code coverage unavailable: {exc}'}
 
 
-@app.post('/test/run', response_model=SuiteReport, response_model_exclude_unset=True, summary='Run the Phase 5 suite once and return the complete report', responses={400: {'model': TestError}, 404: {'model': TestError}, 409: {'model': TestError}, 500: {'model': TestError}})
+@app.post('/test/run', response_model=SuiteReport, response_model_exclude_unset=True, summary='Run the Phase 6 suite once and return the complete report', responses={400: {'model': TestError}, 404: {'model': TestError}, 409: {'model': TestError}, 500: {'model': TestError}})
 def run(body: Run):
     with lock:
         session = sessions.get(body.session_id)
@@ -117,26 +125,42 @@ def run(body: Run):
         if session['state'] != 'ready': return error('This session has already started. Create a new session to run again.', 409)
         session['state'] = 'running'
         target = session['target_url']
+    started = monotonic()
     results = []
     aborted = False
     current = None
     try:
         for test_id, filename in CASES:
             current = test_id
-            results.append(run_case(test_id, filename, target, body.session_id))
+            case_started = monotonic()
+            calls = []
+            token = case_calls.set(calls)
+            try:
+                result = run_case(test_id, filename, target, body.session_id)
+            finally:
+                case_calls.reset(token)
+            if result['outcome'] != 'skip':
+                result.update(elapsed_ms=round((monotonic() - case_started) * 1000), calls=calls)
+            results.append(result)
             current = None
-    except Exception as exc:
+    except Exception:
         logging.exception('Tester suite aborted')
         aborted = True
         if current is not None:
-            results.append(dict(test_id=current, outcome='error', source='tester', message=f'Could not evaluate test: {exc}'))
+            results.append(dict(test_id=current, outcome='error', source='tester', message='Could not evaluate test because the Tester aborted.',
+                                expected=case_expectation(current), actual=None, elapsed_ms=round((monotonic() - case_started) * 1000), calls=calls))
         recorded = {r['test_id'] for r in results}
         for test_id, filename in CASES:
             if test_id not in recorded:
-                results.append(dict(test_id=test_id, outcome='skip', message=f'{filename}: not executed because tester aborted.'))
+                results.append(dict(test_id=test_id, outcome='skip', message=f'{filename}: not executed because tester aborted.',
+                                    expected=case_expectation(test_id), actual=None))
     measures = coverage(results)
     measures['code'] = read_code(target, body.session_id)
-    report = dict(session_id=body.session_id, target_url=target, results=results, coverage=measures)
+    if own_system(target):
+        measures['model'] = {'covered': None, 'total': None,
+                             'basis': 'Phase 6 team design requirements and their test mapping are unavailable.'}
+    report = dict(session_id=body.session_id, target_url=target, results=results, coverage=measures,
+                  elapsed_ms=round((monotonic() - started) * 1000))
     with lock:
         session['report'] = deepcopy(report)
         session['state'] = 'ended'

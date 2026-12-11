@@ -23,8 +23,8 @@ not evidence a check ran. Other semantic findings may differ across implementati
 
 T-06 requires findings from the five checks in the shared catalog that apply to
 the original issue fixture. Low contrast (WCAG 1.4.3) is outside that catalog.
-T-22 through T-29 require the assigned check to be the only check producing
-findings. T-30 now requires 422 NO_TEXT_LAYER for the image-only raster PDF. OCR is out of scope. T-31 through T-33 generate mixed, blank and invisible-OCR-text cases to check the scope boundary.
+T-22 through T-29 require the assigned finding and its expected assertions.
+Additional findings appear in the result and do not fail the case on their own. T-30 now requires 422 NO_TEXT_LAYER for the image-only raster PDF. OCR is out of scope. T-31 through T-33 generate mixed, blank and invisible-OCR-text cases to check the scope boundary.
 
 The current test set includes:
 

@@ -1,8 +1,8 @@
-# Team 3 Phase 5 PDF tester
+# Team 3 Phase 6 PDF tester
 
 Targets the supplied **OpenAPI 0.5.0 Phase 5 with LLM suggestions** contract.
 [shared-openapi.yaml](contract/shared-openapi.yaml) is the canonical, byte-identical copy of the supplied
-phase5_withLLM_openapi.yaml. [shared-openapi.json](contract/shared-openapi.json) is generated from it by
+the supplied Phase 6 pod OpenAPI, still version 0.5.0. [shared-openapi.json](contract/shared-openapi.json) is generated from it by
 sync_contract.py, including OpenAPI nullable conversion; tests detect drift.
 
 ## Repository layout
@@ -54,13 +54,13 @@ after restarting. Target URLs cannot contain credentials, queries or fragments.
 
 ## Phase 5 cases
 
-There are **55 executable contract cases**, with no deferred Phase 5 skip.
+There are **56 executable contract cases**, with no deferred Phase 5 skip.
 The original case IDs remain stable; T-21 and T-30 now have Phase 5 expectations.
 
 | ID | Expected behavior |
 | --- | --- |
 | T-01 | Above 20,971,520 bytes: 413 FILE_TOO_LARGE |
-| T-02 | Accessible fixture: all eight checks, no findings |
+| T-02 | Accessible control: all checks run and no definite failures; human-review candidates allowed |
 | T-03 | Non-PDF: 415 INVALID_FILE_TYPE |
 | T-04 | Password protection: 422 PASSWORD_PROTECTED_PDF |
 | T-05 | Encryption: 422 ENCRYPTED_PDF |
@@ -95,6 +95,7 @@ The original case IDs remain stable; T-21 and T-30 now have Phase 5 expectations
 | T-34 | Unknown optional /process session_id: accepted normally |
 | T-35 | Omitted optional /process session_id: accepted normally |
 | T-36 to T-55 | Mixed-defect PDFs and controls across all eight checks |
+| T-56 | Structurally valid PDF container with no readable pages |
 
 The [mixed-fixture answer key](fixtures/mixed-answer-key.txt) lists defects by page. Cases require the planted check/page pairs and reject unexpected definite failures. Additional human-review candidates are allowed.
 
@@ -134,12 +135,11 @@ All eight pod components can be exercised; T-21 covers repair and revalidation.
 Exercise is not correctness: failed assertions can exercise components, while
 communication failures and skipped cases do not count. Code coverage is taken
 only from the target’s /test/report; null means unavailable, never a fabricated 0.
-System-model coverage remains null because the shared contract supplies AC IDs
-without definitions and no agreed mapping to the standalone AC list is available.
+System coverage uses the agreed criteria and the [Phase 6 case mapping](docs/phase6.md).
+The report lists exercised IDs and which cases prevented coverage. The separately
+reported team design model may remain unavailable because it needs its own mapping.
 
-Setup has a 10-second budget. Project calls and report retrieval have a 60-second
-whole-call budget, including response-body receipt; the tester makes no retries.
-At timeout boundaries a full run can take roughly 55 minutes plus overhead. The
+At timeout boundaries a full run can take roughly 56 minutes plus overhead. The
 API stores reports so clients can retrieve results if their request times out.
 
 Running the contract suite against a real target can consume that target’s model
@@ -183,3 +183,23 @@ comparisons. The [verification notes](docs/verification.md) record actual local 
 Every push runs CI (ruff + unit tests); a push to `main` that passes CI deploys to Cloud Run automatically.
 Run `gh run watch --exit-status` after pushing: green ✓ = live; red ✗ = nothing deployed (GitHub also emails you; open the red step for the error).
 To redeploy `main` without a new commit: Actions → CI/CD → Run workflow.
+
+## Phase 6 reporting
+
+Use the existing pod API v0.5.0. Register separate System and Tester base URLs and
+link the shared pod specification. Tester setup allows 10 seconds for target
+preparation. Team 3 System setup registers the session immediately without seed
+data. The Tester deployment allows up to 3,600 seconds per request. After a
+lost run response, retrieve the saved report using the original session ID and
+retry the lookup if it returns 409.
+
+Saved reports include elapsed run and case times, along with each case's target
+HTTP methods, paths, response status codes and durations. A missing HTTP status
+means no response was available. The report records neither request/response
+bodies nor query strings in these diagnostics.
+
+Set TEAM3_SYSTEM_URLS to the comma-separated Team 3 System base URLs when they
+differ from the known Cloud Run address and local port 8001. Only those runs
+include model coverage. The model counts are unavailable until the Phase 6
+design-to-test mapping is agreed. The pod acceptance criteria and their Tester
+case mapping are documented in [Phase 6 verification](docs/phase6.md).

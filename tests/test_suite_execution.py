@@ -51,12 +51,16 @@ def success(filename,original,human=False):
     metadata_findings=[f for f in result['findings'] if f['classification']=='auto_fixable']
     if metadata_findings:
         from pypdf import PdfWriter
-        from pypdf.generic import NameObject,TextStringObject
+        from pypdf.generic import BooleanObject, DictionaryObject, NameObject, TextStringObject
         writer=PdfWriter(clone_from=BytesIO(original))
         for index,finding in enumerate(metadata_findings,1):
             finding['status']='fixed'
             value='Fixture document' if finding['check_id']=='CHK-TITLE' else 'en-US'
-            if finding['check_id']=='CHK-TITLE': writer.add_metadata({'/Title':value})
+            if finding['check_id']=='CHK-TITLE':
+                writer.add_metadata({'/Title':value})
+                writer.root_object[NameObject('/ViewerPreferences')] = DictionaryObject({
+                    NameObject('/DisplayDocTitle'): BooleanObject(True),
+                })
             else: writer._root_object[NameObject('/Lang')]=TextStringObject(value)
             result['repairs'].append({'repair_id':f'R-{index}','finding_id':finding['finding_id'],'action':'Set missing metadata','validation_result':'passed','method':'rule','applied_text':value})
         out=BytesIO();writer.write(out);edited=out.getvalue()
@@ -89,10 +93,10 @@ def target(method,url,**kwargs):
         filename,original=upload
         code={'BiggerThan20MB.pdf':'FILE_TOO_LARGE','NonPDF.docx':'INVALID_FILE_TYPE',
               'encrypted.pdf':'ENCRYPTED_PDF','passwordprotected.pdf':'PASSWORD_PROTECTED_PDF',
-              'corrupted.pdf':'CORRUPTED_PDF','ocr-unreadable-scan.pdf':'NO_TEXT_LAYER','phase5-blank.pdf':'NO_TEXT_LAYER'}.get(filename)
+              'corrupted.pdf':'CORRUPTED_PDF','unreadable.pdf':'UNREADABLE_PDF','ocr-unreadable-scan.pdf':'NO_TEXT_LAYER','phase5-blank.pdf':'NO_TEXT_LAYER'}.get(filename)
     if code:
         status={'FILE_TOO_LARGE':413,'INVALID_FILE_TYPE':415,'ENCRYPTED_PDF':422,
-                'PASSWORD_PROTECTED_PDF':422,'CORRUPTED_PDF':422,'NO_TEXT_LAYER':422,'MISSING_FILE':400,'INVALID_REQUEST':400}[code]
+                'PASSWORD_PROTECTED_PDF':422,'CORRUPTED_PDF':422,'UNREADABLE_PDF':422,'NO_TEXT_LAYER':422,'MISSING_FILE':400,'INVALID_REQUEST':400}[code]
         return response({'status':'error','error_code':code,'message':'Known fixture rejection'},status)
     result=success(filename,original)
     if fields.get('output')=='zip':
@@ -115,11 +119,11 @@ class SuiteExecutionTests(unittest.TestCase):
     def test_full_compliant_phase5_target_passes(self):
         outcomes=[self.run_case(test_id) for test_id,_ in suite.CASES]
         self.assertEqual([r['test_id'] for r in outcomes if r['outcome']!='pass'],[],outcomes)
-        self.assertEqual(len(outcomes),55)
+        self.assertEqual(len(outcomes),56)
         self.assertEqual(suite.coverage(outcomes)['component']['covered'],8)
-        self.assertIsNone(suite.coverage(outcomes)['system']['covered'])
+        self.assertEqual(suite.coverage(outcomes)['system']['covered'], 10)
 
-    def test_isolated_fixture_rejects_missing_and_extra_findings(self):
+    def test_isolated_fixture_requires_intended_finding_but_reports_extras(self):
         filename, _ = suite.ISOLATED_CASES['T-26']
         original = suite._input(filename)
         missing = success(filename,original)
@@ -129,11 +133,14 @@ class SuiteExecutionTests(unittest.TestCase):
         missing['outcome']='completed_no_repairs'
         missing['output_pdf'].update(content_base64=base64.b64encode(original).decode(),sha256=hashlib.sha256(original).hexdigest(),modified=False)
         extra = success(filename,original,human=True)
-        for payload in (missing,extra):
-            with self.subTest(findings=payload['findings']):
-                outcome = self.run_case('T-26',lambda *a,**kw:response(payload))
-                self.assertEqual(outcome['outcome'],'fail')
-                self.assertIn('Expected findings only for CHK-TITLE',outcome['message'])
+        outcome = self.run_case('T-26', lambda *a, **kw: response(missing))
+        self.assertEqual(outcome['outcome'], 'fail')
+        self.assertEqual(outcome['expected']['findings'][0]['check_id'], 'CHK-TITLE')
+        self.assertEqual(outcome['actual']['findings'], [])
+        outcome = self.run_case('T-26', lambda *a, **kw: response(extra))
+        self.assertEqual(outcome['outcome'], 'pass')
+        self.assertIn('Additional findings: CHK-NONTEXT', outcome['message'])
+        self.assertNotIn('content_base64', json.dumps(outcome['actual']))
 
     def test_old_service_version_is_explicit_failure(self):
         outcome=self.run_case('T-07',lambda *a,**kw:response({'status':'ok','spec_version':'0.3.0'}))
@@ -226,7 +233,7 @@ class SuiteExecutionTests(unittest.TestCase):
         with patch.object(suite,'request',side_effect=target),patch.object(app,'read_code',return_value={'covered':None,'total':None,'basis':'Unavailable'}):
             report=app.run(app.Run(session_id=sid))
         self.assertEqual(len(report['results']),len(suite.CASES))
-        self.assertEqual(sum(r['outcome']=='pass' for r in report['results']),55)
+        self.assertEqual(sum(r['outcome']=='pass' for r in report['results']),56)
         self.assertEqual(app.report(sid),report)
         self.assertEqual(app.run(app.Run(session_id=sid)).status_code,409)
 
@@ -292,3 +299,23 @@ class FailureAttributionAndFixtureTests(unittest.TestCase):
         status,headers,body=target('POST','http://example.test/process',upload=('goodAccessible.pdf',original),form_fields={'output':'zip'})
         headers['Content-Disposition']="attachment; filename*=UTF-8''results.zip"
         suite.validate_zip(body,headers,'goodAccessible.pdf',original)
+
+
+class PhaseSixObservabilityTests(unittest.TestCase):
+    def test_target_http_error_is_recorded_without_query_string(self):
+        calls = []
+        token = suite.case_calls.set(calls)
+        try:
+            with patch.object(suite, 'send_request', return_value=(503, {}, b'')):
+                result = suite.run_case('T-07', 'Health', 'https://example.test/system', 'session')
+                suite.request('GET', 'https://example.test/system/test/report?session_id=session')
+        finally:
+            suite.case_calls.reset(token)
+        self.assertEqual((result['outcome'], result['source']), ('error', 'system'))
+        self.assertEqual([call['path'] for call in calls], ['/system/health', '/system/test/report'])
+        self.assertTrue(all(call['http_status'] == 503 and call['elapsed_ms'] >= 0 for call in calls))
+
+    def test_own_system_is_an_exact_base_url_match(self):
+        with patch.dict('os.environ', {'TEAM3_SYSTEM_URLS': 'https://example.test/ours/'}):
+            self.assertTrue(app.own_system('https://example.test/ours'))
+            self.assertFalse(app.own_system('https://example.test/theirs'))

@@ -1,6 +1,6 @@
 # Team 3 Phase 6 PDF tester
 
-Targets the supplied **OpenAPI 0.5.0 Phase 5 with LLM suggestions** contract.
+Runs the Phase 6 suite against the shared pod API **v0.5.0**.
 [shared-openapi.yaml](contract/shared-openapi.yaml) is the canonical, byte-identical copy of the supplied
 the supplied Phase 6 pod OpenAPI, still version 0.5.0. [shared-openapi.json](contract/shared-openapi.json) is generated from it by
 sync_contract.py, including OpenAPI nullable conversion; tests detect drift.
@@ -52,10 +52,9 @@ The target and tester have separate setup/report endpoints and must use separate
 ports. Sessions/reports are in memory: use one worker and create a new session
 after restarting. Target URLs cannot contain credentials, queries or fragments.
 
-## Phase 5 cases
+## Phase 6 cases
 
-There are **56 executable contract cases**, with no deferred Phase 5 skip.
-The original case IDs remain stable; T-21 and T-30 now have Phase 5 expectations.
+There are **56 executable contract cases**. The original case IDs remain stable.
 
 | ID | Expected behavior |
 | --- | --- |
@@ -149,7 +148,7 @@ call an LLM directly. Local unit tests use controlled target/provider responses.
 ## Legacy mode
 
 TESTER_MODE=zip-baseline remains an explicitly optional six-case historical
-artifact comparison. It is not Phase 5 conformance testing; all newer cases skip.
+artifact comparison. This mode skips all newer contract cases.
 Use TESTER_MODE=contract (the default) for the shared suite. The archived expected
 ZIP files are preserved. .gitattributes marks PDFs, ZIPs and DOCX files binary to
 prevent checkout newline conversion from damaging fixture bytes.
@@ -173,7 +172,7 @@ Retrieve /test/report using the session ID rather than rerunning a session.
 .\.venv\Scripts\python.exe -B -m unittest discover -v
 ~~~
 
-Tests include a compliant rule-only Phase 5 simulated target, deliberately invalid
+Tests include a compliant rule-only simulated target, deliberately invalid
 responses, optional AI draft writes, prohibited AI checks, report disclosures,
 scan/mixed/OCR behavior, request deadlines, session preservation and legacy archive
 comparisons. The [verification notes](docs/verification.md) record actual local results and verification limits.
